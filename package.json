@@ -1,0 +1,10 @@
+{
+  "name": "vice-artboard",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Vice module: node-graph art direction board with a Claude companion chat and GPT image generation through Codex.",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}
