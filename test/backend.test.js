@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const Module = require('module');
 const { checkDeps } = require('../lib/py');
+const { encodePng, solidRgba } = require('../lib/png');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'artboard-backend-'));
 const project = path.join(root, 'Proje Çalışma'); // non-ASCII on purpose
@@ -249,6 +250,67 @@ test('ui api: image data URL inside the board only, taste edits, settings', asyn
   api.saveSettings({ codex: { model: '' } });
   const d = await api.deps(false);
   assert.ok(d.codex && d.codex.ok, `fake codex found: ${JSON.stringify(d.codex)}`);
+});
+
+test('brief refs + steam: reference nodes and ONE numbered Steam logo sheet (fake fetch)', async () => {
+  const dir = path.join(project, '.artboard', 'main');
+  const board = artboard.board(dir);
+  const briefBefore = JSON.stringify(artboard.activeBrief(board));
+  const calls = [];
+  const reply = (status, body) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => JSON.parse(body),
+    arrayBuffer: async () => {
+      const b = Buffer.isBuffer(body) ? body : Buffer.from(body);
+      return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+    },
+  });
+  const origFetch = artboard.fetchFn;
+  artboard.fetchFn = async (url) => {
+    calls.push(url);
+    const u = new URL(url);
+    if (u.hostname === 'store.steampowered.com') {
+      const term = u.searchParams.get('term');
+      return reply(200, JSON.stringify(term === 'Game Alpha' ? { total: 1, items: [{ id: 111, name: 'Game Alpha' }] } : { total: 0, items: [] }));
+    }
+    const m = url.match(/\/apps\/(\d+)\/logo\.png$/);
+    if (m && m[1] === '111') return reply(200, encodePng(40, 20, solidRgba(40, 20, '#3060c0')));
+    if (m && m[1] === '222') return reply(200, encodePng(30, 30, solidRgba(30, 30, '#c06030')));
+    return reply(404, 'not found');
+  };
+  try {
+    const shot = path.join(project, 'shot.png');
+    fs.writeFileSync(shot, encodePng(24, 16, solidRgba(24, 16, '#808080')));
+    const previewsBefore = previews.length;
+    const out = await tools.brief({ refs: ['shot.png', 'missing.png'], steam: ['Game Alpha', '222', '333', 'Nope Game'] }, meta);
+    assert.doesNotMatch(out, /Brief brief-\d+ (created|updated)/, 'refs/steam alone leave the brief alone');
+    assert.equal(JSON.stringify(artboard.activeBrief(board)), briefBefore);
+    const refId = out.match(/- (ref-\d+): shot\.png · 24x16 · /)[1];
+    const ref = board.get(refId);
+    assert.equal(ref.type, 'reference');
+    assert.ok(fs.existsSync(board.abs(ref.images[0].path)));
+    assert.match(out, /Failed: ref missing\.png: image not found/);
+    const steamId = out.match(/Steam board (ref-\d+): 2 logo\(s\)/)[1];
+    assert.match(out, /Numbers: 1 = Game Alpha \(111\), 2 = 222/);
+    assert.match(out, /Skipped \/ notes: .*333.*no logo \(HTTP 404\).*"Nope Game": not found on Steam/);
+    const node = board.get(steamId);
+    assert.equal(node.source, 'steam');
+    assert.deepEqual(node.sheetMap.map((m) => m.appid), ['111', '222']);
+    assert.ok(calls.every((u) => /steampowered\.com|steamstatic\.com/.test(u)));
+    if (await depsReady) {
+      assert.match(out, /sheet .*sheet\.png, opened for the user as one preview tab/);
+      assert.equal(previews.length, previewsBefore + 1, 'the Steam sheet opens as one preview');
+    }
+    // a brief field with refs: both happen
+    const both = await tools.brief({ palette: 'navy, bone, rust', refs: [shot] }, meta);
+    assert.match(both, /Brief brief-1 updated/);
+    assert.match(both, /- ref-\d+: shot\.png/);
+    // nothing usable: a clear error
+    await assert.rejects(tools.brief({ steam: ['Nope Game'] }, meta), /steam: no Steam logos found/);
+  } finally {
+    artboard.fetchFn = origFetch;
+  }
 });
 
 test('errors are clear', async () => {

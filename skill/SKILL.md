@@ -33,10 +33,18 @@ Write it with `artboard_brief`: `goal`, `palette`, `must`, `mustNot`, `kind`, `t
 fields you give change; `create: true` starts a new brief (another image on the same board).
 The brief is added to every later prompt, so do not repeat it in `artboard_generate`.
 
-References help more than words: a screenshot of the game (`refs` with an image path), images the
-user points at, or a Steam reference board the user can make from the Artboard pane
-(References tab: app ids or game names; it builds ONE numbered sheet of their logos). Attach a
-reference node and say which numbers to follow ("the weight of 3, the shape language of 7").
+References help more than words. Add them yourself with `artboard_brief` (alone, or with brief
+fields):
+
+- `refs: [paths]`: a screenshot of the game or images the user points at (absolute or
+  project-relative); each becomes a Reference node, and the result gives its id.
+- `steam: [app ids or game names]`: the games the user names as liked (or disliked) logos. It
+  downloads each game's Steam logo, builds ONE numbered sheet, opens it for the user and returns
+  the number -> game map; games it could not find are listed, so tell the user and ask for the
+  app id. The user can also do both from the References tab of the Artboard pane.
+
+Attach a reference node by id in `artboard_generate` / `artboard_branch` `refs` and say which
+numbers to follow ("the weight of 3, the shape language of 7").
 
 ## 2. Generate
 

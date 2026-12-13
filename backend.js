@@ -258,6 +258,17 @@ function flattenArg(v) {
   return null;
 }
 
+/** A list argument: an array, or one string with an item per line (or ';'). */
+function listArg(v) {
+  if (v == null) return [];
+  const items = Array.isArray(v) ? v : String(v).split(/\r?\n|;/);
+  return items.map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
+}
+
+// artboard_brief fields that edit the brief itself (refs / steam only add reference nodes).
+const BRIEF_FIELDS = ['goal', 'palette', 'must', 'mustNot', 'kind', 'texts', 'create', 'title', 'id'];
+const MAX_STEAM_GAMES = 24;
+
 function startedText(board, res, what, meta) {
   const lines = [`${what}: ${res.jobIds.length} job(s) (${res.jobIds.join(', ')})${res.provider ? ` on ${res.provider}` : ''}${res.node.keyColor ? `, key ${res.node.keyColor}` : ''}.`];
   lines.push(...depsWarnings());
@@ -283,10 +294,42 @@ const tools = {
 
   async brief(args, meta) {
     const board = await boardFor(meta);
-    const before = artboard.activeBrief(board);
-    const node = artboard.brief(board, args);
-    const verb = before && before.id === node.id ? 'updated' : 'created';
-    return `Brief ${node.id} ${verb}; every later generate gets it.\n${R.briefLine(node)}${node.texts && node.texts.length ? `\nTexts: ${node.texts.join(' | ')}` : ''}`;
+    const refs = listArg(args.refs);
+    const steam = listArg(args.steam);
+    if (steam.length > MAX_STEAM_GAMES) throw new Error(`steam: at most ${MAX_STEAM_GAMES} games per board (got ${steam.length}).`);
+    const out = [];
+    // Only touch the brief when a brief field is given: refs / steam alone just add references.
+    if (BRIEF_FIELDS.some((k) => args[k] != null) || (!refs.length && !steam.length)) {
+      const before = artboard.activeBrief(board);
+      const node = artboard.brief(board, args);
+      const verb = before && before.id === node.id ? 'updated' : 'created';
+      out.push(`Brief ${node.id} ${verb}; every later generate gets it.`, R.briefLine(node));
+      if (node.texts && node.texts.length) out.push(`Texts: ${node.texts.join(' | ')}`);
+    }
+    const errors = [];
+    if (refs.length) {
+      const added = [];
+      for (const p of refs) {
+        try {
+          added.push(await artboard.addReference(board, { paths: [p], source: 'file' }));
+        } catch (err) {
+          errors.push(`ref ${p}: ${err.message}`);
+        }
+      }
+      if (added.length) out.push(`Reference node(s) (attach by id in generate/branch refs):`, ...added.map((n) => R.referenceLine(board, n)));
+    }
+    if (steam.length) {
+      try {
+        const res = await artboard.steamBoard(board, { games: steam });
+        const opened = res.sheet ? await openPreview(res.sheet, meta, board) : '';
+        out.push(...R.steamLines(board, res, opened));
+      } catch (err) {
+        errors.push(`steam: ${err.message}`);
+      }
+    }
+    if (errors.length && !out.length) throw new Error(errors.join('\n'));
+    if (errors.length) out.push(`Failed: ${errors.map((e) => R.cut(e, 200)).join('; ')}`);
+    return out.join('\n');
   },
 
   async generate(args, meta) {

@@ -42,7 +42,8 @@ node, and the inspector showing the prompt that was actually sent.*
 - **References.** Image files, a pasted screenshot, or a **Steam reference board**: give app ids
   or game names, Artboard downloads each game's logo
   (`https://cdn.cloudflare.steamstatic.com/steam/apps/<appid>/logo.png`) and builds one
-  numbered sheet (misses are skipped with a note).
+  numbered sheet (misses are skipped with a note). From the References tab, or by Claude through
+  `artboard_brief` (`refs` / `steam`).
 - **Layered PSD the right way.** Codex draws each element alone and complete (also the parts
   hidden behind others) with the approved image attached; each is keyed and aligned onto the
   image (SIFT + RANSAC similarity, ECC refine, outline fit for flat shapes) and stacked into a
@@ -131,7 +132,7 @@ Registered through Agent Tools as `artboard_*`. Results are short: ids, absolute
 | Tool | Arguments | Example result |
 | --- | --- | --- |
 | `artboard_open` | `project?` (absolute folder, default the chat's folder), `board?` (name, default the newest or `main`) | `Board "logo" at C:/game/.artboard/logo · 14 node(s) · round 3 · 0 job(s) running` + brief, taste memory, last rounds |
-| `artboard_brief` | `goal?`, `palette?`, `must?[]`, `mustNot?[]`, `kind?`, `texts?[]` (exact text, the first is the title), `create?` (new brief) | `Brief brief-1 updated; every later generate gets it.` |
+| `artboard_brief` | `goal?`, `palette?`, `must?[]`, `mustNot?[]`, `kind?`, `texts?[]` (exact text, the first is the title), `create?` (new brief), `refs?[]` (image paths, e.g. a project screenshot: one Reference node each), `steam?[]` (app ids or game names: one numbered Steam logo sheet, opened as one preview). With only `refs` / `steam` the brief is left alone | `Brief brief-1 updated; every later generate gets it.` / `- ref-2: shot.png · 1920x1080 · …/images/ref-2/01-shot.png` / `Steam board ref-3: 5 logo(s), sheet …/images/ref-3/sheet.png, opened for the user as one preview tab.` / `Numbers: 1 = Game Alpha (111), 2 = 222 …` / `Skipped / notes: …` |
 | `artboard_generate` | `prompt`, `refs?[]` (node ids or image paths, in order), `variants?` 1-4, `keyColor?` green\|magenta, `mode?` new\|refine\|recolor\|restyle\|variants, `aspect?` 3:2\|1:1\|2:3 | `gen-4 (round 3): 4 job(s) (job-9, job-10, job-11, job-12) on codex, key green.` + a background wait command |
 | `artboard_wait` | `waitSeconds?` (max 100) | `gen-4 (round 3): 4 image(s)` / `- img-12 (take 1): keyed 1310x642: …/images/img-12/keyed.png · thumb … · 23,410 tok · 2 min 4 s` |
 | `artboard_show` | `images?[]` (→ one numbered sheet), `title?`, or `id?` (node details), or nothing (overview) | `Sheet sheet-2: …/sheet.png (2048x1024), opened for the user as one preview tab.` / `Numbers: 1 = img-12, 2 = img-13 …` |
