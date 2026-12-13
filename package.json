@@ -4,7 +4,7 @@
   "private": true,
   "description": "Vice module: node-graph art direction board with a Claude companion chat and GPT image generation through Codex.",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test \"test/**/*.test.js\""
   },
   "license": "MIT"
 }
