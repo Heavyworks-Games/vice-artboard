@@ -1,7 +1,7 @@
 {
   "id": "artboard",
   "name": "Artboard",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Art-direct game images with Claude: brief, parallel GPT image takes through Codex, one numbered sheet per round, likes and rejects with reasons as taste memory, refine from references, and finals as transparent PNG, layered PSD or SVG, on a live node graph.",
   "author": "HeavyWorks Games",
   "icon": "icon.svg",

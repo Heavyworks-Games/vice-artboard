@@ -1,10 +1,15 @@
 {
   "name": "vice-artboard",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
-  "description": "Vice module: node-graph art direction board with a Claude companion chat and GPT image generation through Codex.",
+  "description": "Artboard module for Vice: art-direct game images with a Claude companion chat on a live node graph, with GPT image generation through Codex.",
+  "author": "HeavyWorks Games",
+  "license": "MIT",
+  "main": "backend.js",
   "scripts": {
     "test": "node --test \"test/**/*.test.js\""
   },
-  "license": "MIT"
+  "engines": {
+    "node": ">=20"
+  }
 }
