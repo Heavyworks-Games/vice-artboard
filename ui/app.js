@@ -1,7 +1,7 @@
 'use strict';
 // Artboard tab: top bar (board picker, new board, settings), the dependency banner and the
-// live state. The graph (graph.js), inspector (inspector.js) and taste panel come next; they
-// hook into render() through the RENDERERS list.
+// live state. The graph (graph.js) and the panels hook into render() through the RENDERERS list
+// (core.js); app.js loads last, so S and render() exist only once the page has loaded.
 
 const S = {
   dir: null, // the shown board folder
@@ -11,9 +11,8 @@ const S = {
   settings: null,
   features: {},
   skill: {},
+  selected: new Set(), // selected node ids, in click order (graph.js)
 };
-/** Other ui/*.js files push render functions here; each gets the state. */
-const RENDERERS = [];
 
 const QS = new URLSearchParams(location.search);
 const SESSION = QS.get('session') || '';

@@ -4,6 +4,9 @@
 // Loaded before app.js; everything here is a global the other ui/*.js files use.
 
 const $ = (id) => document.getElementById(id);
+/** Render functions of the panels (graph.js, inspector.js, ...); app.js's render() calls each
+ *  with the state S. Defined here because those files load before app.js. */
+const RENDERERS = [];
 const api = (method, ...args) => window.vice.invoke('api', method, ...args);
 
 function h(tag, attrs, ...kids) {
