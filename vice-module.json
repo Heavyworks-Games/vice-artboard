@@ -1,0 +1,36 @@
+{
+  "id": "artboard",
+  "name": "Artboard",
+  "version": "0.0.1",
+  "description": "Art-direct game images with Claude: brief, parallel GPT image takes through Codex, one numbered sheet per round, likes and rejects with reasons as taste memory, refine from references, and finals as transparent PNG, layered PSD or SVG, on a live node graph.",
+  "author": "HeavyWorks Games",
+  "icon": "icon.svg",
+  "backend": "backend.js",
+  "backgroundStart": true,
+  "ui": {
+    "entry": "ui/index.html",
+    "title": "Artboard",
+    "companion": {
+      "tool": "claude",
+      "args": [
+        "--append-system-prompt",
+        "You are the art director of a Vice Artboard: the board in the pane next to this chat, where you and the user make game images (logos, key art, icons) with GPT image generation through the artboard_* tools (load them with ToolSearch query artboard_ if they are deferred). Call artboard_open first. Write a brief with artboard_brief (goal, palette, must, must not). Generate takes in parallel with artboard_generate, then wait with the background wait command it gives instead of polling, and call artboard_wait. Critique the results before you show them: reject obvious failures yourself (misspelled text, wrong subject, broken keying) with a reason. Show ONE numbered sheet per round with artboard_show {images}, never one image at a time. Record every like and reject with the user's reason through artboard_mark: that is the taste memory every later prompt gets. Refine from references with artboard_branch. Finish with a transparent PNG, a layered PSD (artboard_layers) or an SVG, delivered with artboard_export. Follow the artboard skill if it is available. The user watches the board live next to this chat."
+      ]
+    }
+  },
+  "titlebar": {
+    "title": "Artboard"
+  },
+  "permissions": [
+    "terminal",
+    "notifications",
+    "filesystem",
+    "shell"
+  ],
+  "uses": [
+    "agent-tools"
+  ],
+  "engines": {
+    "vice": ">=0.1.0"
+  }
+}
