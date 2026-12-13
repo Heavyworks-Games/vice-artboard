@@ -5,8 +5,8 @@
 //
 //   node wait.js <board folder> <seq> [timeoutSeconds=3600]
 //
-// Exits 0 as soon as <board folder>/events.jsonl has a generate-done or job-failed event after
-// <seq>, printing every event after <seq>; exits 2 on timeout.
+// Exits 0 as soon as <board folder>/events.jsonl has a generate-done, layers-done or job-failed
+// event after <seq>, printing every event after <seq>; exits 2 on timeout.
 
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +19,7 @@ if (!dir) {
 const since = Number(sinceArg) || 0;
 const deadline = Date.now() + (Number(timeoutArg) || 3600) * 1000;
 const file = path.join(dir, 'events.jsonl');
-const WAKE = new Set(['generate-done', 'job-failed']);
+const WAKE = new Set(['generate-done', 'job-failed', 'layers-done']);
 const POLL_MS = 1000;
 
 function check() {

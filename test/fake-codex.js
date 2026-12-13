@@ -14,6 +14,12 @@
 //   slow    wait FAKE_CODEX_SLOW_MS (default 4000) before writing the image
 //   nosession  like fail, but without printing a session id
 // FAKE_CODEX_SIZE=WxH changes the image size; FAKE_CODEX_COLOR the box colour (#rrggbb).
+// FAKE_CODEX_RECTS='[{x,y,w,h,color}...]' draws those boxes instead of the one box.
+//
+// Layer prompts (mode 'layer': "The element: ONLY <element>"): FAKE_CODEX_LAYERS is a JSON
+// object {keyword: rects | "fail"}; the first keyword found (any case) in the element line
+// decides what is drawn, on the key colour the prompt asks for (magenta or green); "fail"
+// makes that element fail like FAKE_CODEX_MODE=fail. Deterministic, no randomness.
 
 const fs = require('fs');
 const path = require('path');
@@ -71,24 +77,36 @@ function readStdin() {
   console.error('user');
   console.error(prompt.split('\n')[0]);
 
-  if (mode === 'fail' || mode === 'nosession') {
+  const [w, h] = String(process.env.FAKE_CODEX_SIZE || '96x64').split('x').map(Number);
+  const boxColor = process.env.FAKE_CODEX_COLOR || '#d02020';
+  let bg = '#00ff00';
+  let rects = [{ x: Math.round(w / 4), y: Math.round(h / 4), w: Math.round(w / 2), h: Math.round(h / 2), color: boxColor }];
+  if (process.env.FAKE_CODEX_RECTS) rects = JSON.parse(process.env.FAKE_CODEX_RECTS);
+  const element = (prompt.match(/The element: ONLY ([^\n]*)/) || [])[1];
+  let fail = mode === 'fail' || mode === 'nosession';
+  if (element) {
+    if (/solid pure magenta/i.test(prompt)) bg = '#ff00ff';
+    const table = JSON.parse(process.env.FAKE_CODEX_LAYERS || '{}');
+    const hit = Object.keys(table).find((k) => element.toLowerCase().includes(k.toLowerCase()));
+    if (hit && table[hit] === 'fail') fail = true;
+    else if (hit) rects = table[hit];
+  }
+
+  if (fail) {
     console.error('ERROR: fake codex was told to fail');
     process.exit(1);
   }
   if (mode === 'slow') await new Promise((r) => setTimeout(r, Number(process.env.FAKE_CODEX_SLOW_MS) || 4000));
 
-  const [w, h] = String(process.env.FAKE_CODEX_SIZE || '96x64').split('x').map(Number);
   const name = (prompt.match(/save[^\n]*?\b([\w.-]+\.png)\b/i) || [])[1] || 'out.png';
-  const boxColor = process.env.FAKE_CODEX_COLOR || '#d02020';
-  const box = { x: Math.round(w / 4), y: Math.round(h / 4), w: Math.round(w / 2), h: Math.round(h / 2), color: boxColor };
   if (mode === 'nosave') {
     const dir = path.join(home, 'generated_images', session);
     fs.mkdirSync(dir, { recursive: true });
-    solidPng(path.join(dir, 'ig_0001.png'), w, h, '#00ff00', [box]);
+    solidPng(path.join(dir, 'ig_0001.png'), w, h, bg, rects);
     console.error('codex');
     console.error('I could not write the file into the workspace.');
   } else {
-    solidPng(path.join(process.cwd(), name), w, h, '#00ff00', [box]);
+    solidPng(path.join(process.cwd(), name), w, h, bg, rects);
     console.error('codex');
     console.error(`Saved ${name}.`);
   }

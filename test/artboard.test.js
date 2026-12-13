@@ -244,6 +244,7 @@ test('export png copies readable files into a folder; psd/svg say what is missin
   assert.strictEqual(path.basename(again.files[0].file), `service-test-r1-${imgId}-2.png`);
   assert.strictEqual(res.node.type, 'export');
   assert.deepStrictEqual(board.parentsOf(res.node.id).map((n) => n.id), [imgId]);
+  ab.setHook('vectorize', null); // the default hook vectorizes (see layers-pipeline.test.js)
   await assert.rejects(ab.export(board, [imgId], { format: 'svg', dir: out }), /vectorize first/);
   await assert.rejects(ab.export(board, [imgId], { format: 'psd', dir: out }), /build its layers first/);
 
