@@ -130,7 +130,19 @@ document.addEventListener('keydown', (e) => {
 /** Shows one image file (a sheet) big, over the board. */
 function showPreview(dir, file, caption) {
   const box = $('preview');
-  put(box, h('div', { class: 'pv-bar' }, h('span', { class: 'pv-cap' }, caption || file), h('button', { class: 'btn', onclick: closePreview }, 'Close')), thumbImg(dir, file, 'pv-img'));
+  // SESSION is app.js's global; this only runs after app.js has loaded.
+  const openTab = () => act('openPreview', dir, file, SESSION).then((r) => typeof r === 'string' && r.startsWith('opened') && closePreview());
+  put(
+    box,
+    h(
+      'div',
+      { class: 'pv-bar' },
+      h('span', { class: 'pv-cap' }, caption || file),
+      h('button', { class: 'btn ghost', title: 'Open this image as one Vice preview tab', onclick: openTab }, 'Open as tab'),
+      h('button', { class: 'btn', onclick: closePreview }, 'Close')
+    ),
+    thumbImg(dir, file, 'pv-img')
+  );
   box.hidden = false;
 }
 function closePreview() {
