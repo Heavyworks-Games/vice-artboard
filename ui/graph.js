@@ -174,7 +174,7 @@ function badges(n, jobs) {
   const running = jobs.filter((j) => j.status === 'running');
   const queued = jobs.filter((j) => j.status === 'queued');
   if (running.length || (n.status === 'running' && !queued.length)) {
-    const start = running.length ? Math.min(...running.map((j) => j.startedAt || Date.now())) : n.updatedAt || n.createdAt || Date.now();
+    const start = running.length ? Math.min(...running.map((j) => j.startedAt || Date.now())) : n.startedAt || n.updatedAt || n.createdAt || Date.now();
     out.push(h('span', { class: 'badge run', title: running.length ? `${running.length} job(s) running` : 'working' }, h('i', { class: 'dot running' }), h('span', { 'data-start': start }, fmtMs(Date.now() - start))));
   } else if (queued.length || n.status === 'queued') out.push(h('span', { class: 'badge wait' }, 'queued'));
   const failed = jobs.filter((j) => j.status === 'failed');
@@ -269,8 +269,14 @@ function cardContent(n, v, jobs) {
       const ok = els.filter((e) => e.status === 'done').length;
       return [head, thumbBox(n.thumb || n.composite, n.status === 'running' ? 'drawing layers…' : 'no PSD yet'), status, h('div', { class: 'ft' }, h('span', {}, `${ok}/${els.length} layers`), h('span', { class: 'grow' }), n.psd ? h('span', { class: 'mode on' }, 'PSD') : null)];
     }
-    case 'transform':
-      return [head, n.thumb || n.file ? thumbBox(n.thumb || n.file) : h('div', { class: 'tb empty' }, h('span', {}, n.svg ? 'SVG' : n.status === 'running' ? 'working…' : 'no output')), status, h('div', { class: 'ft' }, h('span', { class: 'mode' }, n.op || 'transform'), h('span', { class: 'grow' }), n.width ? h('span', { class: 'mute' }, `${n.width}×${n.height}`) : null)];
+    case 'transform': {
+      const p = n.status === 'running' && n.progress;
+      const pct = p && p.total ? `${Math.round((100 * p.done) / p.total)}%` : '';
+      const empty = n.svg ? 'SVG' : n.status === 'running' ? (n.op === 'flatten' ? `flattening… ${pct}` : 'working…') : 'no output';
+      const pic = n.status !== 'running' && (n.thumb || n.file) ? thumbBox(n.thumb || n.file) : h('div', { class: 'tb empty', title: p ? p.text || '' : null }, h('span', {}, empty));
+      const info = n.op === 'flatten' && n.status === 'done' && n.tones ? `${n.tones} tones` : n.width ? `${n.width}×${n.height}` : '';
+      return [head, pic, status, h('div', { class: 'ft' }, h('span', { class: 'mode' }, n.op || 'transform'), h('span', { class: 'grow' }), info ? h('span', { class: 'mute' }, info) : null)];
+    }
     case 'export': {
       const files = n.files || [];
       return [head, title(n.title), line(n.dir), status, h('div', { class: 'ft' }, h('span', { class: 'mode' }, String(n.format || '').toUpperCase()), h('span', {}, `${files.length} file${files.length === 1 ? '' : 's'}`))];

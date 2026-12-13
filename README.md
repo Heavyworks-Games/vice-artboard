@@ -33,7 +33,7 @@ node, and the inspector showing the prompt that was actually sent.*
   rejected / starred badges, pan / zoom / fit, drag to arrange (positions are saved).
 - **Buttons that cost no Claude tokens.** Like, reject and note (with reasons), star, branch
   (refine / recolor / restyle / variants), N more takes, retry, cancel, Layers → PSD, redraw a
-  layer, rebuild the PSD, vectorize, re-key, resize, export PNG / PSD / SVG. Select several
+  layer, rebuild the PSD, flatten tones, vectorize, re-key, resize, export PNG / PSD / SVG. Select several
   images (ctrl/shift-click) → **Sheet** makes one numbered contact sheet.
 - **Inspector.** Click a node: the prompt actually sent, the references in attach order, each
   job's status, log tail, Codex tokens and duration, lineage links and files.
@@ -48,6 +48,15 @@ node, and the inspector showing the prompt that was actually sent.*
   image (SIFT + RANSAC similarity, ECC refine, outline fit for flat shapes) and stacked into a
   PSD with named groups and a hidden `reference` layer, with a per-layer alignment error. The
   flat image is never cut into colour zones.
+- **Flatten tones (for retouching).** AI art looks flat, but every face holds faint noise (the
+  hand-run logo had 122,221 distinct colours), so Magic Wand and Quick Selection cannot pick a
+  face. **Flatten tones…** (on an image, a PNG transform or a built layers node, or the *Also
+  flatten tones* option of Layers → PSD) cleans each element at 2× (mean-shift smoothing, K-means
+  in CIELAB, merging tones closer than 9 ΔE, a 5×5 majority vote, folding specks under 60 px into
+  the tone around them) and writes a second PSD: one group per element, one layer per flat tone
+  named `dark|mid|light #rrggbb` (dark to light), plus a hidden `reference` layer. Each face is
+  then ONE exact colour, so Magic Wand at tolerance 0 selects it in one click. K, merge distance
+  and scale are set in the dialog; it runs in the background with a progress bar.
 - **Survives restarts.** The board is JSON written atomically; a job that was running when Vice
   quit or crashed is marked *interrupted* and has a Retry button.
 
@@ -106,7 +115,8 @@ want them in git):
   board.json            nodes, edges, rounds, marks, taste memory, jobs (atomic writes)
   events.jsonl          finished / failed jobs, read by artboard_wait and bin/wait.js
   images/<node id>/     raw.png, keyed.png, thumb.png (images); sheet.png (sheets);
-                        layers.psd, composite and per-element PNGs (layers); vector.svg ...
+                        layers.psd, composite and per-element PNGs (layers); vector.svg,
+                        tones.psd + flat.png (flatten tones) ...
   jobs/<job id>/        the prompt sent and the Codex log
 <project>/artboard-export/  exported finals: <board>-r<round>-<id>.png|psd|svg
 ```
@@ -127,12 +137,13 @@ Registered through Agent Tools as `artboard_*`. Results are short: ids, absolute
 | `artboard_show` | `images?[]` (→ one numbered sheet), `title?`, or `id?` (node details), or nothing (overview) | `Sheet sheet-2: …/sheet.png (2048x1024), opened for the user as one preview tab.` / `Numbers: 1 = img-12, 2 = img-13 …` |
 | `artboard_mark` | `id` or `ids[]`, `status?` like\|reject\|none, `reason?`, `note?`, `starred?` | `img-13: rejected ("red too loud")` / `Taste memory: 2 keep / 5 avoid (+1 line from this reason …)` |
 | `artboard_branch` | `id`, `mode` refine\|recolor\|restyle\|variants, `instruction?`, `variants?`, `refs?[]`, `keyColor?` | `gen-5 (recolor of img-12, round 4): 2 job(s) …` + wait command |
-| `artboard_layers` | `id`, `elements[]` `{name, group?, description?}` bottom to top, `keyColor?` | `layers-1: drawing 4 element(s) alone (bottom to top: plate < city < title < subtitle) on magenta; then key + align + PSD.` |
+| `artboard_layers` | `id`, `elements[]` `{name, group?, description?}` bottom to top, `keyColor?`, `flatten?` (`{}` or `{k, merge, scale}`: also a tone PSD; with `id` = a built layers node and no elements it only flattens that) | `layers-1: drawing 4 element(s) alone (bottom to top: plate < city < title < subtitle) on magenta; then key + align + PSD.` |
 | `artboard_vectorize` | `id`, `mode?` spline\|polygon, `color_precision?`, `filter_speckle?`, `corner_threshold?` | `tf-2: SVG …/vector.svg (184 KB, 312 paths).` |
 | `artboard_export` | `ids[]`, `format` png\|psd\|svg, `dir?` (absolute or project-relative) | `Exported 1 PSD file(s) to C:/game/artboard-export:` / `- img-12: …/logo-r3-img-12.psd (2.1 MB)` |
 
 `artboard_wait` reports each result once per chat. When layers finish it reports the PSD and the
 alignment error of every layer, and names layers with a high error (redraw them from the board).
+When a flatten ends it reports the tone PSD, the flat PNG and the tones per element.
 Each chat is bound to one board; tools called before `artboard_open` use the newest board in the
 chat's folder (or create `.artboard/main`).
 
@@ -188,9 +199,10 @@ the board do not change.
 - `lib/board.js` (graph model, rounds, taste memory, crash recovery), `lib/store.js` (atomic
   JSON), `lib/prompt.js` (prompt builder: brief + taste memory + key-colour rules),
   `lib/jobs.js` (job runner), `lib/artboard.js` (the service), `lib/layers-pipeline.js`,
-  `lib/transform.js`, `lib/report.js` (tool result text), `lib/tool-specs.js`, `lib/settings.js`.
+  `lib/transform.js`, `lib/flatten.js` (flatten tones, a background job), `lib/report.js` (tool result text), `lib/tool-specs.js`, `lib/settings.js`.
 - `py/artboard_img.py` (deps, key, thumb, sheet, vectorize, resize, probe) and
-  `py/artboard_layers.py` (align, psd, inspect), called through `lib/py.js` and `lib/layers.js`.
+  `py/artboard_layers.py` (align, psd, inspect) and `py/artboard_flatten.py` (flatten, psd),
+  called through `lib/py.js`, `lib/layers.js` and `lib/flatten.js`.
 - `ui/`: the tab (`core.js`, `graph.js`, `inspector.js`, `app.js`, `style.css`).
 - `skill/SKILL.md`: the `/artboard` art-direction playbook. `bin/wait.js`: background wait.
 - `reference/`: the hand-run scripts and prompts from the Crosshaven session the code was ported

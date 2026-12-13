@@ -18,6 +18,7 @@ const { Artboard } = require('./lib/artboard');
 const { checkDeps, resetPythonCache } = require('./lib/py');
 const { getProvider } = require('./lib/providers');
 const pipeline = require('./lib/layers-pipeline');
+const { pendingFlattens } = require('./lib/flatten');
 const { mergeSettings, patchSettings } = require('./lib/settings');
 const { TOOLS } = require('./lib/tool-specs');
 const R = require('./lib/report');
@@ -62,7 +63,7 @@ function watch(board) {
   watched.add(board);
   artboard.runner(board).on('event', (e) => {
     send('event', { dir: board.dir, event: e });
-    if ((e.kind === 'generate-done' || e.kind === 'layers-done') && settings().notify && typeof vice.notify === 'function') {
+    if ((e.kind === 'generate-done' || e.kind === 'layers-done' || e.kind === 'flatten-done') && settings().notify && typeof vice.notify === 'function') {
       Promise.resolve(vice.notify(`Artboard: ${board.name}`, R.cut(e.text, 200))).catch(() => {});
     }
   });
@@ -250,6 +251,13 @@ const clampInt = (v, lo, hi, def) => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
 };
 
+/** artboard_layers' flatten argument: true / {k, merge, scale} -> settings object, else null. */
+function flattenArg(v) {
+  if (v === true || v === 'true') return {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  return null;
+}
+
 function startedText(board, res, what, meta) {
   const lines = [`${what}: ${res.jobIds.length} job(s) (${res.jobIds.join(', ')})${res.provider ? ` on ${res.provider}` : ''}${res.node.keyColor ? `, key ${res.node.keyColor}` : ''}.`];
   lines.push(...depsWarnings());
@@ -300,7 +308,8 @@ const tools = {
     const runner = artboard.runner(board);
     const k = cursorKey(meta, board);
     const since = cursors.has(k) ? cursors.get(k) : runner.seq;
-    const busy = () => runner.busy().length + pipeline.pendingBuilds(artboard, board).length;
+    const background = () => pipeline.pendingBuilds(artboard, board).length + pendingFlattens(artboard, board).length;
+    const busy = () => runner.busy().length + background();
     const waitSec = Math.max(0, Math.min(100, args.waitSeconds == null ? 90 : Number(args.waitSeconds) || 0));
     const w = await artboard.wait(board, { since, waitMs: busy() ? waitSec * 1000 : 0 });
     cursors.set(k, w.seq);
@@ -308,7 +317,8 @@ const tools = {
     const still = busy();
     if (!lines.length) lines.push(still ? `No results yet${w.timedOut ? ` after ${waitSec} s` : ''}.` : 'Nothing new since your last artboard_wait.');
     if (still) {
-      lines.push(`Still running: ${runner.busy().length} job(s)${pipeline.pendingBuilds(artboard, board).length ? ' + a PSD build' : ''}.`);
+      const extra = [pipeline.pendingBuilds(artboard, board).length ? 'a PSD build' : '', pendingFlattens(artboard, board).length ? 'flatten tones' : ''].filter(Boolean);
+      lines.push(`Still running: ${runner.busy().length} job(s)${extra.length ? ` + ${extra.join(' + ')}` : ''}.`);
       lines.push(waitHint(board, w.seq, meta.agent));
     } else {
       lines.push('Nothing is running. Next: look at the results (Read the thumbs), reject clear failures yourself with artboard_mark, then show the round as ONE sheet with artboard_show {images: [...]}.');
@@ -361,11 +371,24 @@ const tools = {
 
   async layers(args, meta) {
     const board = await boardFor(meta);
-    const res = artboard.layers(board, String(args.id), { elements: args.elements, keyColor: args.keyColor });
+    const flatten = flattenArg(args.flatten);
+    const target = board.get(String(args.id));
+    const noElements = !Array.isArray(args.elements) || !args.elements.length;
+    if (flatten && noElements && target && target.type !== 'image') {
+      // flatten tones of something that exists already (a built layers node, a PNG transform)
+      const res = artboard.flatten(board, target.id, flatten);
+      noteStart(meta, board, res.seq);
+      return [
+        `${res.node.id}: flattening tones of ${target.id} in the background (K ${res.node.params.k}, merge ${res.node.params.merge} dE, x${res.node.params.scale}); a tone PSD with one layer per flat colour follows.`,
+        ...depsWarnings(),
+        waitHint(board, res.seq, meta.agent),
+      ].join('\n');
+    }
+    const res = artboard.layers(board, String(args.id), { elements: args.elements, keyColor: args.keyColor, flatten: flatten || undefined });
     noteStart(meta, board, res.seq);
     const els = (res.node.elements || []).map((e) => e.name).join(' < ');
     return [
-      `${res.node.id}: drawing ${res.jobIds.length} element(s) alone (bottom to top: ${els}) on ${res.node.keyColor}; then key + align + PSD.`,
+      `${res.node.id}: drawing ${res.jobIds.length} element(s) alone (bottom to top: ${els}) on ${res.node.keyColor}; then key + align + PSD${res.node.flatten ? ' + flatten tones (a second, flat-tone PSD)' : ''}.`,
       ...depsWarnings(),
       waitHint(board, res.seq, meta.agent),
     ].join('\n');
@@ -620,6 +643,15 @@ const api = {
   async transform(dir, id, o) {
     const res = await artboard.transform(boardAt(dir), id, o || {});
     return { node: res.node, file: res.file };
+  },
+  /** Flattens tones of an image / PNG transform / built layers node in the background. */
+  flatten(dir, id, o) {
+    const res = artboard.flatten(boardAt(dir), id, o || {});
+    return { node: res.node };
+  },
+  rerunFlatten(dir, id) {
+    const res = artboard.rerunFlatten(boardAt(dir), id);
+    return { node: res.node };
   },
   async sheet(dir, ids, o) {
     const res = await artboard.sheet(boardAt(dir), ids, o || {});

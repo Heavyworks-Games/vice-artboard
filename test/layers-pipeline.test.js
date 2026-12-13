@@ -318,3 +318,35 @@ test('transform: re-key, resize and vectorize; export svg vectorizes on demand',
   assert.strictEqual(board.nodes('transform').length, before + 1);
   assert.strictEqual(board.childrenOf(img2).find((n) => n.type === 'transform').op, 'vectorize');
 });
+
+test('layers with flatten: the built PSD is flattened into a tone PSD, one group per element', async (t) => {
+  if (!(await needPy(t, ['scipy']))) return;
+  const { ab, board } = setup(t);
+  const imgId = await approvedImage(ab, board);
+  assert.throws(() => ab.layers(board, imgId, { elements: ['Plate'], flatten: { k: 1 } }), /k must be between/);
+  const res = ab.layers(board, imgId, {
+    elements: [{ name: 'Plate', group: 'Main plate' }, { name: 'Emblem' }],
+    flatten: { k: 12, scale: 1 },
+  });
+  assert.deepStrictEqual(board.get(res.node.id).flatten, { k: 12, merge: 9, scale: 1, speck: 60 });
+  // flattening before the PSD exists is refused
+  assert.throws(() => ab.flatten(board, res.node.id), /no PSD yet/);
+  const ev = await waitKind(ab, board, res.seq, 'flatten-done');
+  const layers = board.get(res.node.id);
+  assert.strictEqual(layers.status, 'done');
+  const flat = board.childrenOf(layers.id).find((n) => n.type === 'transform' && n.op === 'flatten');
+  assert.ok(flat, 'a flatten child of the layers node');
+  assert.strictEqual(ev.node, flat.id);
+  assert.strictEqual(flat.status, 'done', flat.error);
+  assert.deepStrictEqual(flat.layers.map((l) => [l.name, l.group]), [['Plate', 'Main plate'], ['Emblem', null]]);
+  assert.strictEqual(flat.layers[0].colors, 1, 'the flat plate is one tone');
+  assert.ok(flat.layers[1].colors >= 3, 'the emblem keeps several tones');
+  const tree = (await ab.layersApi.inspectPsd(board.abs(flat.psd))).tree;
+  assert.deepStrictEqual(tree.map((n) => n.name), ['reference', 'Main plate', 'Emblem']);
+  assert.strictEqual(tree[0].visible, false);
+  assert.deepStrictEqual(tree[1].children.map((c) => c.name), ['Plate']);
+  assert.strictEqual(tree[2].children.length, flat.layers[1].colors);
+  for (const c of tree[2].children) assert.match(c.name, /^(dark|mid|light) #[0-9a-f]{6}$/);
+  // the layers node's own PSD export stays the aligned PSD
+  assert.strictEqual(ab.psdFor(board, layers), layers.psd);
+});

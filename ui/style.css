@@ -731,3 +731,12 @@ table.report tr.bad td { color: var(--danger); }
 .el-row { display: grid; grid-template-columns: 22px 1.3fr 0.8fr 1.4fr auto; gap: 6px; align-items: center; }
 .el-row.head { font-size: 11px; color: var(--muted); }
 .el-btns { display: flex; gap: 2px; }
+/* flatten tones */
+.tones { display: flex; flex-wrap: wrap; gap: 4px; }
+.tone { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--elev); font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.tone i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.15); display: inline-block; }
+.progress { margin: 4px 0 6px; }
+.progress .bar { height: 6px; border-radius: 3px; background: var(--elev); border: 1px solid var(--border); overflow: hidden; }
+.progress .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+.field label.check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.field .btnrow input[type='number'] { width: 64px; }

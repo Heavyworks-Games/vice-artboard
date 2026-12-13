@@ -13,6 +13,10 @@ Working, hand-run versions of what Artboard must automate. Port the logic; do no
   psd-tools. Codex does NOT keep position/scale; the aligner fixes it. Cutting the flat image by
   colour zones was tried and rejected by the user as sloppy.
 - `vectorize_vtracer.py`: SVG trace settings that worked.
+- `flatten_tones.py`: turns each aligned element into truly flat colours (mean shift, K-means in
+  CIELAB, merge near tones, 5x5 majority, fold specks) and one PSD layer per tone, so Magic Wand
+  at tolerance 0 picks a face. Splitting into tones WITHOUT the smoothing / vote / speck steps gave
+  speckled, useless layers. Ported to `py/artboard_flatten.py`.
 - `prompts/`: real prompts that produced good results (new concept, refine with reference, recolor only,
   restyle flatter, one layer alone).
 

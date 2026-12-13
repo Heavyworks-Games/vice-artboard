@@ -306,6 +306,7 @@ function imagePanel(n, d) {
           if (res) await focusNode(res.node.id);
         }, { cls: 'small', busy: 'Vectorizing…', title: 'Trace the keyed image into an SVG (vtracer)' }),
         actBtn('Re-key…', () => rekeyDialog(n), { cls: 'small', title: 'Key the raw image again with another colour' }),
+        flattenBtn(n),
         actBtn('Resize…', () => resizeDialog(n), { cls: 'small' })
       ),
       exportRow([n.id], ['png', 'psd', 'svg'])
@@ -404,6 +405,7 @@ function layersPanel(n, d, jobs) {
     picBox(n.composite || n.thumb, () => openNode(n.id), running ? 'drawing layers…' : 'no PSD yet'),
     n.imageId ? h('div', { class: 'chips' }, h('span', { class: 'mute' }, 'from'), nodeLink(n.imageId), n.keyColor ? h('span', { class: 'mute' }, `key ${n.keyColor}`) : null) : null,
     n.partial ? h('div', { class: 'box warn' }, 'The PSD is partial: some layers are missing.') : null,
+    n.flatten ? h('div', { class: 'hint' }, `Each PSD build is also flattened into a tone PSD (K ${n.flatten.k}, merge ${n.flatten.merge} dE, ×${n.flatten.scale}).`) : null,
     redraw.length ? h('div', { class: 'box warn' }, `Badly aligned, worth a redraw: ${redraw.join(', ')}`) : null,
     sec(`Elements, bottom to top (${els.length})`, h('div', { class: 'layers' }, ...elRows)),
     rep ? sec('Alignment report (error: lower is better)', rep) : null,
@@ -411,6 +413,7 @@ function layersPanel(n, d, jobs) {
   ];
   const actions = [
     actBtn('Rebuild PSD', () => act('rebuildLayers', S.dir, n.id), { cls: 'small', busy: 'Building…', disabled: running, title: 'Key, align and stack the drawings again' }),
+    n.psd ? flattenBtn(n, running) : null,
     n.psd ? actBtn('Export PSD', () => exportNodes([n.id], 'psd'), { cls: 'small primary' }) : null,
     n.composite ? actBtn('Export PNG', () => exportNodes([n.id], 'png'), { cls: 'small' }) : null,
     h('span', { class: 'grow' }),
@@ -470,6 +473,7 @@ function briefPanel(n) {
 }
 
 function transformPanel(n, d) {
+  if (n.op === 'flatten') return flattenPanel(n, d);
   const body = [
     n.file ? picBox(n.thumb || n.file, () => openNode(n.id)) : h('div', { class: 'ins-pic empty' }, h('span', {}, n.svg ? 'SVG (open it with the button below)' : 'no output')),
     h('div', { class: 'chips' }, h('span', { class: 'mode' }, n.op || 'transform'), n.sourceId ? h('span', { class: 'mute' }, 'from') : null, n.sourceId ? nodeLink(n.sourceId) : null, n.width ? h('span', { class: 'mute' }, `${n.width}×${n.height}`) : null),
@@ -481,6 +485,40 @@ function transformPanel(n, d) {
     n.file ? actBtn('Export PNG', () => exportNodes([n.id], 'png'), { cls: 'small primary' }) : null,
     n.svg ? actBtn('Export SVG', () => exportNodes([n.id], 'svg'), { cls: 'small primary' }) : null,
     svgAbs ? h('button', { class: 'btn small', onclick: () => api('openFolder', svgAbs).catch((err) => alertBox(err)) }, 'Open SVG') : null,
+    n.file && n.status === 'done' ? flattenBtn(n) : null,
+    h('span', { class: 'grow' }),
+    removeBtn(n),
+  ];
+  return { body, actions };
+}
+
+/** One swatch per tone: the exact colour, its layer name and pixel count. */
+function toneChips(tones) {
+  return h('div', { class: 'tones' }, ...(tones || []).map((t) => h('span', { class: 'tone', title: `${t.name} · ${t.pixels} px` }, h('i', { style: `background:${t.hex}` }), t.hex)));
+}
+
+function flattenPanel(n, d) {
+  const running = n.status === 'running' || n.status === 'queued';
+  const p = n.progress;
+  const pct = p && p.total ? Math.round((100 * p.done) / p.total) : 0;
+  const layers = n.layers || [];
+  const body = [
+    running ? h('div', { class: 'ins-pic empty' }, h('span', {}, 'flattening tones…')) : n.file ? picBox(n.thumb || n.file, () => openNode(n.id)) : h('div', { class: 'ins-pic empty' }, h('span', {}, 'no output')),
+    h('div', { class: 'chips' }, h('span', { class: 'mode' }, 'flatten tones'), n.sourceId ? h('span', { class: 'mute' }, 'from') : null, n.sourceId ? nodeLink(n.sourceId) : null, n.width ? h('span', { class: 'mute' }, `${n.width}×${n.height}`) : null),
+    running && p ? h('div', { class: 'progress' }, h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })), h('div', { class: 'hint' }, `${pct}% · ${p.text || ''}`)) : null,
+    n.status === 'failed' || n.status === 'interrupted' ? h('div', { class: 'box warn' }, n.error || n.status) : null,
+    n.params ? h('div', { class: 'hint' }, `K ${n.params.k} · merge ${n.params.merge} dE · ×${n.params.scale} · specks under ${n.params.speck} px folded`) : null,
+    n.status === 'done'
+      ? h('div', { class: 'hint' }, `${plural(n.tones || 0, 'flat tone layer')}${n.colors != null && n.colors > (n.tones || 0) ? ` · ${n.colors} colours in the flat PNG (the extra ones are soft edges and overlaps)` : ''}. Each face is one exact colour: Magic Wand at tolerance 0 selects it in one click.`)
+      : null,
+    ...layers.map((l) => sec(`${l.name}${l.group ? ` (${l.group})` : ''}: ${plural(l.colors || 0, 'tone')}`, toneChips(l.tones))),
+    ...detailsSecs(d),
+  ];
+  const actions = [
+    n.psd && n.status === 'done' ? actBtn('Export PSD', () => exportNodes([n.id], 'psd'), { cls: 'small primary' }) : null,
+    n.file && n.status === 'done' ? actBtn('Export PNG', () => exportNodes([n.id], 'png'), { cls: 'small' }) : null,
+    running ? actBtn('Cancel', () => act('cancelNode', S.dir, n.id), { cls: 'small' }) : null,
+    !running && n.status !== 'done' ? actBtn('Run again', () => act('rerunFlatten', S.dir, n.id), { cls: 'small primary' }) : null,
     h('span', { class: 'grow' }),
     removeBtn(n),
   ];
@@ -543,6 +581,20 @@ function layersDialog(img) {
       })
     );
   draw();
+  const flat = { on: false, k: 16, merge: 9, scale: 2 };
+  const flatNum = (k, min, max) => {
+    const el = h('input', { type: 'number', value: flat[k], min, max });
+    el.addEventListener('input', () => (flat[k] = el.value));
+    return el;
+  };
+  const flatBox = h('input', { type: 'checkbox' });
+  flatBox.addEventListener('change', () => (flat.on = flatBox.checked));
+  const flatRow = h(
+    'div',
+    { class: 'field' },
+    h('label', { class: 'check' }, flatBox, ' Also flatten tones (a second PSD: noise cleaned, one layer per flat colour, for retouching)'),
+    h('div', { class: 'btnrow' }, h('span', { class: 'mute' }, 'K'), flatNum('k', 2, 32), h('span', { class: 'mute' }, 'merge ΔE'), flatNum('merge', 0, 50), h('span', { class: 'mute' }, 'scale'), flatNum('scale', 1, 4))
+  );
   const keySel = h('select', { onchange: (e) => (keyColor = e.target.value) }, h('option', { value: '' }, 'Auto (magenta unless the art is pink/purple)'), h('option', { value: 'magenta' }, 'Magenta #FF00FF'), h('option', { value: 'green' }, 'Green #00FF00'));
   const start = h('button', { class: 'btn primary' }, 'Start layers');
   start.onclick = async () => {
@@ -553,7 +605,10 @@ function layersDialog(img) {
       return;
     }
     start.disabled = true;
-    const res = await inModal(err, () => api('layers', S.dir, img.id, elements, keyColor ? { keyColor } : undefined));
+    const o = {};
+    if (keyColor) o.keyColor = keyColor;
+    if (flat.on) o.flatten = flattenOpts(flat);
+    const res = await inModal(err, () => api('layers', S.dir, img.id, elements, Object.keys(o).length ? o : undefined));
     start.disabled = false;
     if (!res) return;
     closeModal();
@@ -565,9 +620,33 @@ function layersDialog(img) {
     list,
     h('div', { class: 'btnrow' }, h('button', { class: 'btn small', onclick: () => (rows.push({ name: '', group: '', description: '' }), draw()) }, '＋ Element')),
     field('Key colour for the drawings', keySel),
+    flatRow,
     err,
     h('div', { class: 'foot' }, h('button', { class: 'btn ghost', onclick: closeModal }, 'Cancel'), start)
   );
+}
+
+/** Flatten tones settings (K, merge distance, scale) shared by the dialogs. */
+const FLATTEN_FIELDS = (o = {}) => [
+  { name: 'k', label: 'Tones to find first (K, 2-32; near-duplicates are merged after)', type: 'number', value: o.k || 16, min: 2, max: 32 },
+  { name: 'merge', label: 'Merge tones closer than (ΔE, 0-50; higher = fewer tones)', type: 'number', value: o.merge == null ? 9 : o.merge, min: 0, max: 50 },
+  { name: 'scale', label: 'Work and output at this scale (1-4; 2 gives clean edges, slower)', type: 'number', value: o.scale || 2, min: 1, max: 4 },
+];
+const flattenOpts = (v) => ({ k: Number(v.k), merge: Number(v.merge), scale: Number(v.scale) });
+
+function flattenBtn(n, disabled) {
+  return actBtn('Flatten tones…', () => flattenDialog(n), {
+    cls: 'small',
+    disabled: !!disabled,
+    title: 'Clean the AI colour noise: every face becomes ONE exact colour, and each tone becomes its own PSD layer (runs in the background)',
+  });
+}
+
+async function flattenDialog(n) {
+  const v = await ask(`Flatten tones of ${n.id}`, FLATTEN_FIELDS(n.flatten || {}), 'Flatten');
+  if (!v) return;
+  const res = await act('flatten', S.dir, n.id, flattenOpts(v));
+  if (res) await focusNode(res.node.id);
 }
 
 async function rekeyDialog(n) {

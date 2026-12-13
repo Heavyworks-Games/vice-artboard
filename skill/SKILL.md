@@ -131,6 +131,14 @@ Ask which formats the user needs, then:
   layers node in the board (no Claude tokens) or start `artboard_layers` again with a better
   description. Then `artboard_export {ids: [image or layers id], format: "psd"}`.
   **Never cut the flat image into colour zones** to make layers: the user rejected that as sloppy.
+- **Flat tones for retouching**: when the user will retouch the shading in Photoshop (or says the
+  colours are "grainy, not one fixed colour"), add `flatten: {}` to `artboard_layers`, or call
+  `artboard_layers {id: <built layers id>, flatten: {}}` with no elements to flatten an existing
+  PSD. It writes a second PSD: one group per element, one layer per flat tone (`dark|mid|light
+  #rrggbb`), each face one exact colour (Magic Wand at tolerance 0). Defaults K 16, merge 9 dE,
+  scale 2; fewer tones: raise `merge` or lower `k`. It runs in the background (minutes for big
+  PSDs): wait with the returned command, then `artboard_export {ids: [flatten node id], format:
+  "psd"}`. A single image can be flattened from the board (Flatten tones… button).
 - **SVG**: `artboard_vectorize {id}` (vtracer; `mode`, `color_precision`, `filter_speckle`,
   `corner_threshold` to tune), then `artboard_export {format: "svg"}` (it also vectorizes on
   its own with the default settings when there is no SVG yet). Flat, few-colour art
