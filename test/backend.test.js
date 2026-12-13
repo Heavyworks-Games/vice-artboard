@@ -99,7 +99,7 @@ test('the manifest is a Vice module with a Claude companion and agent tools', ()
   const pkg = require('../package.json');
   assert.equal(pkg.version, m.version);
   const skill = fs.readFileSync(path.join(__dirname, '..', 'skill', 'SKILL.md'), 'utf8');
-  assert.match(skill, /^---\nname: artboard\n/);
+  assert.match(skill, /^---\r?\nname: artboard\r?\n/);
 });
 
 test('tools are declared compactly, with valid schemas, and registered with agent-tools', () => {
