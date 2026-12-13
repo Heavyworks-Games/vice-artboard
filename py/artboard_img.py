@@ -388,13 +388,27 @@ def read_request(argv):
     return req
 
 
-def main(argv):
-    if len(argv) < 2 or argv[1] not in COMMANDS:
-        sys.stderr.write("usage: artboard_img.py <%s> [json]\n" % "|".join(COMMANDS))
+def json_safe(value):
+    """Replaces NaN/inf floats with None so the output is strict JSON (Node's JSON.parse)."""
+    import math
+
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    return value
+
+
+def run_cli(argv, commands, script):
+    """Shared CLI entry: dispatches argv[1] to `commands`, prints one JSON result."""
+    if len(argv) < 2 or argv[1] not in commands:
+        sys.stderr.write("usage: %s <%s> [json]\n" % (script, "|".join(commands)))
         return 2
     try:
         req = read_request(argv)
-        result = COMMANDS[argv[1]](req)
+        result = json_safe(commands[argv[1]](req))
     except UserError as e:
         sys.stderr.write(f"{argv[1]}: {e}\n")
         return 1
@@ -408,9 +422,13 @@ def main(argv):
             traceback.print_exc()
         sys.stderr.write(f"{argv[1]}: {type(e).__name__}: {e}\n")
         return 1
-    sys.stdout.write(json.dumps(result) + "\n")
+    sys.stdout.write(json.dumps(result, allow_nan=False) + "\n")
     sys.stdout.flush()
     return 0
+
+
+def main(argv):
+    return run_cli(argv, COMMANDS, "artboard_img.py")
 
 
 if __name__ == "__main__":
